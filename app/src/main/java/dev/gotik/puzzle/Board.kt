@@ -11,43 +11,67 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import kotlin.math.max
 
-private val EmptyFill = Color(0xFF060606)
-private val PitDark = Color(0xFF000000)
-private val PitRight = Color(0xFF2E2E2E)
-private val PitBottom = Color(0xFF3A3A3A)
-private val StoneFill = Color(0xFF222222)
-private val StoneLeft = Color(0xFF323232)
-private val StoneTop = Color(0xFF3D3D3D)
-private val StoneShadow = Color(0xFF020202)
-private val FrameColor = Color(0xFF4A4A4A)
 
-val DemoFilled: Set<Int> = setOf(
-    33, 34, 43, 44, 50, 60, 66, 67, 70, 71, 75, 76, 77,
-    80, 81, 82, 84, 85, 86, 87, 89,
-    90, 91, 92, 93, 94, 96, 97, 98, 99
-)
+class BoardGeo(val width: Float) {
+    val pad = width * 0.025f
+    val gap = width * 0.0054f
+    val cell = (width - 2 * pad - 9 * gap) / 10f
+    val step = cell + gap
+}
+
+fun canPlace(grid: List<Boolean>, p: Piece, r0: Int, c0: Int): Boolean {
+    for ((r, c) in p.cells) {
+        val rr = r0 + r
+        val cc = c0 + c
+        if (rr < 0 || rr > 9 || cc < 0 || cc > 9) return false
+        if (grid[rr * 10 + cc]) return false
+    }
+    return true
+}
+
+fun fits(grid: List<Boolean>, p: Piece): Boolean {
+    for (r0 in 0..(10 - p.rows)) {
+        for (c0 in 0..(10 - p.cols)) {
+            if (canPlace(grid, p, r0, c0)) return true
+        }
+    }
+    return false
+}
 
 @Composable
-fun Board(filled: Set<Int>, modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxWidth().aspectRatio(1f)) {
+fun Board(
+    filled: List<Boolean>,
+    ghost: Set<Int>,
+    onPlaced: (Offset, Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .onGloballyPositioned { onPlaced(it.positionInRoot(), it.size.width.toFloat()) }
+    ) {
         val w = size.width
-        val pad = w * 0.025f
-        val gap = w * 0.0054f
-        val cell = (w - 2 * pad - 9 * gap) / 10f
-        val fw = max(1f, w * 0.003f)
+        val g = BoardGeo(w)
+        val fw = max(1f, w * CurrentTheme.frameWidth)
+        drawRect(CurrentTheme.frameFill, Offset(0f, 0f), Size(w, w))
         drawRect(
-            color = FrameColor,
+            color = CurrentTheme.frameColor,
             topLeft = Offset(fw / 2, fw / 2),
             size = Size(w - fw, w - fw),
             style = Stroke(width = fw)
         )
         for (r in 0 until 10) {
             for (c in 0 until 10) {
-                val x = pad + c * (cell + gap)
-                val y = pad + r * (cell + gap)
-                if (filled.contains(r * 10 + c)) drawStone(x, y, cell) else drawPit(x, y, cell)
+                val x = g.pad + c * g.step
+                val y = g.pad + r * g.step
+                val idx = r * 10 + c
+                if (filled[idx]) drawStone(x, y, g.cell) else drawPit(x, y, g.cell)
+                if (ghost.contains(idx)) drawRect(CurrentTheme.ghostColor, Offset(x, y), Size(g.cell, g.cell))
             }
         }
     }
@@ -64,8 +88,8 @@ private fun DrawScope.quad(color: Color, a: Offset, b: Offset, c: Offset, d: Off
 }
 
 private fun DrawScope.drawPit(x: Float, y: Float, s: Float) {
-    val t = s * 0.09f
-    drawRect(EmptyFill, Offset(x, y), Size(s, s))
+    val t = s * CurrentTheme.pitEdge
+    drawRect(CurrentTheme.emptyFill, Offset(x, y), Size(s, s))
     val tl = Offset(x, y)
     val tr = Offset(x + s, y)
     val br = Offset(x + s, y + s)
@@ -74,17 +98,17 @@ private fun DrawScope.drawPit(x: Float, y: Float, s: Float) {
     val itr = Offset(x + s - t, y + t)
     val ibr = Offset(x + s - t, y + s - t)
     val ibl = Offset(x + t, y + s - t)
-    quad(PitDark, tl, tr, itr, itl)
-    quad(PitDark, tl, itl, ibl, bl)
-    quad(PitRight, tr, br, ibr, itr)
-    quad(PitBottom, bl, br, ibr, ibl)
+    quad(CurrentTheme.pitDark, tl, tr, itr, itl)
+    quad(CurrentTheme.pitDark, tl, itl, ibl, bl)
+    quad(CurrentTheme.pitRight, tr, br, ibr, itr)
+    quad(CurrentTheme.pitBottom, bl, br, ibr, ibl)
 }
 
-private fun DrawScope.drawStone(x: Float, y: Float, s: Float) {
-    val l = max(1f, s * 0.025f)
-    drawRect(StoneFill, Offset(x, y), Size(s, s))
-    drawRect(StoneLeft, Offset(x, y), Size(l, s))
-    drawRect(StoneTop, Offset(x, y), Size(s, l))
-    drawRect(StoneShadow, Offset(x + s - l, y), Size(l, s))
-    drawRect(StoneShadow, Offset(x, y + s - l), Size(s, l))
+internal fun DrawScope.drawStone(x: Float, y: Float, s: Float) {
+    val l = max(1f, s * CurrentTheme.bevel)
+    drawRect(CurrentTheme.stoneFill, Offset(x, y), Size(s, s))
+    drawRect(CurrentTheme.stoneLeft, Offset(x, y), Size(l, s))
+    drawRect(CurrentTheme.stoneTop, Offset(x, y), Size(s, l))
+    drawRect(CurrentTheme.stoneShadow, Offset(x + s - l, y), Size(l, s))
+    drawRect(CurrentTheme.stoneShadow, Offset(x, y + s - l), Size(s, l))
 }
