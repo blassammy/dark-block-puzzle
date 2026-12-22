@@ -1,5 +1,7 @@
 name: build
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,5 +12,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
       - run: gradle assembleDebug
-      - uses: actions/upload-artifact@v4
-        with: { name: gotik, path: app/build/outputs/apk/debug/app-debug.apk }
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "apk-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" app/build/outputs/apk/debug/app-debug.apk --title "APK $GITHUB_RUN_NUMBER" --notes "" --target "$GITHUB_SHA" --latest
+          gh release list --limit 100 --json tagName,publishedAt -q '[.[]|select(.tagName|startswith("apk-"))]|sort_by(.publishedAt)|reverse|.[10:][].tagName' | while read -r t; do gh release delete "$t" --cleanup-tag -y; done
